@@ -22,6 +22,7 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
     if (user && token) {
       // Create socket connection when user is authenticated
       const newSocket = io('http://localhost:3001', {
+      // const newSocket = io('http://192.168.12.49:3001', {
         transports: ['websocket'],
       });
 

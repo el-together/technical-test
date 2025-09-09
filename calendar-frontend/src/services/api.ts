@@ -2,6 +2,7 @@ import axios, { AxiosResponse } from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AuthResponse, User, Event, CreateEventRequest, UpdateEventRequest } from '../types';
 
+// const API_BASE_URL = 'http://192.168.12.49:3001';
 const API_BASE_URL = 'http://localhost:3001';
 
 const api = axios.create({
