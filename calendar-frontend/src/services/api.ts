@@ -11,7 +11,6 @@ const api = axios.create({
   },
 });
 
-// Request interceptor to add auth token
 api.interceptors.request.use(async (config) => {
   const token = await AsyncStorage.getItem('auth_token');
   if (token) {
@@ -58,7 +57,8 @@ export const eventsApi = {
   },
 
   deleteEvent: async (id: number): Promise<void> => {
-    await api.delete(`/events/${id}`);
+    const response = await api.delete(`/events/${id}`);
+    return response.data;
   },
 };
 

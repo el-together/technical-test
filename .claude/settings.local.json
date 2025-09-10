@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(yarn add:*)",
+      "Bash(adb:*)",
+      "Bash(yarn start)",
+      "Bash(npx prisma migrate dev:*)",
+      "Bash(npm run seed:*)",
+      "Bash(ls:*)",
+      "Bash(chmod:*)"
+    ],
+    "deny": []
+  }
+}

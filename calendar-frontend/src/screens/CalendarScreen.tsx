@@ -1,23 +1,137 @@
-import React from 'react';
-import { SafeAreaView, Text, StyleSheet, TouchableOpacity, View } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  SafeAreaView,
+  StyleSheet,
+  ScrollView,
+  ActivityIndicator,
+  Alert,
+  View,
+} from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
 import { useSocket } from '../contexts/SocketContext';
+import { Event, CreateEventRequest, CalendarDay } from '../types';
+import { eventsApi } from '../services/api';
+import CalendarHeader from '../components/CalendarHeader';
+import UserInfo from '../components/UserInfo';
+import MonthNavigation from '../components/MonthNavigation';
+import WeekDaysHeader from '../components/WeekDaysHeader';
+import CalendarGrid from '../components/CalendarGrid';
+import { EventCreateModal } from '../components/EventCreateModal';
+import { EventDetailsModal } from '../components/EventDetailsModal';
+import { DeleteConfirmationModal } from '../components/DeleteConfirmationModal';
+import { useEventOperations } from '../hooks/useEventOperations';
 
 export default function CalendarScreen() {
   const { user, logout } = useAuth();
   const { socket, connected } = useSocket();
 
-  // TODO: Implement calendar functionality
-  // 1. Build month view with calendar grid
-  // 2. Fetch and display events from API
-  // 3. Add event creation modal/form
-  // 4. Handle real-time updates via socket events:
-  //    - Listen to 'event-created' for new events
-  //    - Listen to 'event-updated' for event changes  
-  //    - Listen to 'event-deleted' for event deletions
-  // 5. Use user colors to differentiate events
-  // 6. Implement date navigation (previous/next month)
-  // 7. Handle event editing and deletion
+  const [currentDate, setCurrentDate] = useState(new Date());
+  const [events, setEvents] = useState<Event[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showDetailsModal, setShowDetailsModal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
+
+  const { loading: operationLoading, createEvent, deleteEvent } = useEventOperations({
+    events,
+    setEvents,
+    connected,
+  });
+  const fetchEvents = useCallback(async () => {
+    try {
+      setLoading(true);
+      const year = currentDate.getFullYear();
+      const month = currentDate.getMonth();
+
+      const from = new Date(year, month - 1, 1).toISOString();
+      const to = new Date(year, month + 2, 0).toISOString();
+
+      const fetchedEvents = await eventsApi.getAllEvents(from, to);
+      setEvents(fetchedEvents);
+    } catch (error) {
+      Alert.alert('Error', 'Failed to fetch events');
+    } finally {
+      setLoading(false);
+    }
+  }, [currentDate]);
+  useEffect(() => {
+    if (!socket) return;
+
+    const handleEventCreated = (event: Event) => {
+      setEvents(prev => [...prev, event]);
+    };
+
+    const handleEventUpdated = (event: Event) => {
+      setEvents(prev => prev.map(e => e.id === event.id ? event : e));
+    };
+
+    const handleEventDeleted = (data: { id: number }) => {
+      setEvents(prev => prev.filter(e => e.id !== data.id));
+    };
+
+    socket.on('event-created', handleEventCreated);
+    socket.on('event-updated', handleEventUpdated);
+    socket.on('event-deleted', handleEventDeleted);
+
+    return () => {
+      socket.off('event-created', handleEventCreated);
+      socket.off('event-updated', handleEventUpdated);
+      socket.off('event-deleted', handleEventDeleted);
+    };
+  }, [socket]);
+
+  useEffect(() => {
+    fetchEvents();
+  }, [fetchEvents]);
+  const goToPreviousMonth = () => {
+    setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1));
+  };
+
+  const goToNextMonth = () => {
+    setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1));
+  };
+  const handleDayPress = (day: CalendarDay) => {
+    if (day.month === 'current') {
+      setSelectedDate(day.dateObj);
+      setShowCreateModal(true);
+    }
+  };
+
+  const handleEventPress = (event: Event) => {
+    setSelectedEvent(event);
+    setShowDetailsModal(true);
+  };
+
+  const handleCreateEvent = async (eventData: CreateEventRequest) => {
+    await createEvent(eventData);
+  };
+
+  const handleEditEvent = (event: Event) => {
+    setSelectedEvent(event);
+    setSelectedDate(new Date(event.startDate));
+    setShowDetailsModal(false);
+    setShowCreateModal(true);
+  };
+
+  const handleDeleteEvent = (event: Event) => {
+    setSelectedEvent(event);
+    setShowDetailsModal(false);
+    setShowDeleteModal(true);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!selectedEvent) return;
+    
+    try {
+      await deleteEvent(selectedEvent.id);
+      setShowDeleteModal(false);
+      setSelectedEvent(null);
+    } catch (error: any) {
+      Alert.alert('Error', error.message);
+    }
+  };
 
   const handleLogout = async () => {
     await logout();
@@ -25,37 +139,64 @@ export default function CalendarScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Calendar</Text>
-        <TouchableOpacity onPress={handleLogout} style={styles.logoutButton}>
-          <Text style={styles.logoutText}>Logout</Text>
-        </TouchableOpacity>
-      </View>
-      
-      <View style={styles.userInfo}>
-        <View style={[styles.colorDot, { backgroundColor: user?.color }]} />
-        <Text style={styles.userText}>Logged in as: {user?.email}</Text>
-      </View>
+      <ScrollView
+        style={styles.mainScrollView}
+        showsVerticalScrollIndicator={true}
+        bounces={true}
+        contentContainerStyle={styles.scrollViewContent}
+      >
+        <CalendarHeader onLogout={handleLogout} />
+        <UserInfo user={user} connected={connected} />
+        <MonthNavigation
+          currentDate={currentDate}
+          onPreviousMonth={goToPreviousMonth}
+          onNextMonth={goToNextMonth}
+        />
+        <WeekDaysHeader />
+        <CalendarGrid
+          currentDate={currentDate}
+          events={events}
+          onDayPress={handleDayPress}
+          onEventPress={handleEventPress}
+        />
+      </ScrollView>
 
-      <View style={styles.socketStatus}>
-        <Text style={[styles.statusText, { color: connected ? '#4ECDC4' : '#FF6B6B' }]}>
-          Socket: {connected ? 'Connected' : 'Disconnected'}
-        </Text>
-      </View>
-
-      <View style={styles.content}>
-        <Text style={styles.todoText}>TODO: Build calendar here</Text>
-        
-        <View style={styles.instructionsContainer}>
-          <Text style={styles.instructionsTitle}>What to implement:</Text>
-          <Text style={styles.instruction}>• Month view calendar component</Text>
-          <Text style={styles.instruction}>• Display events on calendar dates</Text>
-          <Text style={styles.instruction}>• Event creation form/modal</Text>
-          <Text style={styles.instruction}>• Real-time updates via socket events</Text>
-          <Text style={styles.instruction}>• Event editing and deletion</Text>
-          <Text style={styles.instruction}>• Use user colors for event display</Text>
+      {(loading || operationLoading) && (
+        <View style={styles.loadingOverlay}>
+          <ActivityIndicator size="large" color="#007AFF" />
         </View>
-      </View>
+      )}
+
+      <EventCreateModal
+        visible={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        onCreate={handleCreateEvent}
+        selectedDate={selectedDate}
+        user={user}
+        loading={operationLoading}
+      />
+
+      <EventDetailsModal
+        visible={showDetailsModal}
+        onClose={() => {
+          setShowDetailsModal(false);
+          setSelectedEvent(null);
+        }}
+        event={selectedEvent}
+        user={user}
+        onEdit={handleEditEvent}
+        onDelete={handleDeleteEvent}
+      />
+
+      <DeleteConfirmationModal
+        visible={showDeleteModal}
+        onClose={() => {
+          setShowDeleteModal(false);
+          setShowDetailsModal(true);
+        }}
+        onConfirm={handleConfirmDelete}
+        event={selectedEvent}
+      />
     </SafeAreaView>
   );
 }
@@ -65,88 +206,22 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#f5f5f5',
   },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 15,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#ddd',
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#333',
-  },
-  logoutButton: {
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    backgroundColor: '#FF6B6B',
-    borderRadius: 6,
-  },
-  logoutText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  userInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    backgroundColor: '#fff',
-  },
-  colorDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    marginRight: 8,
-  },
-  userText: {
-    fontSize: 14,
-    color: '#666',
-  },
-  socketStatus: {
-    paddingHorizontal: 20,
-    paddingVertical: 5,
-  },
-  statusText: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  content: {
+  mainScrollView: {
     flex: 1,
+  },
+  scrollViewContent: {
+    flexGrow: 1,
+    paddingBottom: 20,
+  },
+  loadingOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(255, 255, 255, 0.8)',
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 20,
-  },
-  todoText: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#999',
-    marginBottom: 40,
-    textAlign: 'center',
-  },
-  instructionsContainer: {
-    backgroundColor: '#fff',
-    padding: 20,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#ddd',
-    width: '100%',
-  },
-  instructionsTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginBottom: 15,
-    color: '#333',
-  },
-  instruction: {
-    fontSize: 14,
-    color: '#666',
-    marginBottom: 8,
-    paddingLeft: 5,
+    zIndex: 1000,
   },
 });

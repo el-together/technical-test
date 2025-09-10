@@ -37,3 +37,9 @@ export interface UpdateEventRequest {
   startDate?: string;
   endDate?: string;
 }
+
+export interface CalendarDay {
+  date: number;
+  month: 'previous' | 'current' | 'next';
+  dateObj: Date;
+}

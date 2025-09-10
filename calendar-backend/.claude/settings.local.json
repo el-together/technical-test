@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx prisma migrate:*)",
+      "Bash(yarn dev)",
+      "Bash(yarn add:*)"
+    ],
+    "deny": []
+  }
+}

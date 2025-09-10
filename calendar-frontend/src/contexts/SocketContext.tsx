@@ -20,31 +20,25 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
 
   useEffect(() => {
     if (user && token) {
-      // Create socket connection when user is authenticated
       const newSocket = io('http://localhost:3001', {
         transports: ['websocket'],
       });
 
       newSocket.on('connect', () => {
-        console.log('Socket connected:', newSocket.id);
         setConnected(true);
       });
 
       newSocket.on('disconnect', () => {
-        console.log('Socket disconnected');
         setConnected(false);
       });
 
       setSocket(newSocket);
-
-      // Cleanup on unmount or when user changes
       return () => {
         newSocket.close();
         setSocket(null);
         setConnected(false);
       };
     } else {
-      // Disconnect socket when user logs out
       if (socket) {
         socket.close();
         setSocket(null);
