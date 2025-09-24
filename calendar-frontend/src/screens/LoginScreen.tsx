@@ -7,6 +7,9 @@ import {
   Alert,
   SafeAreaView,
   ActivityIndicator,
+  Platform,
+  Modal,
+  FlatList,
 } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import { useAuth } from '../contexts/AuthContext';
@@ -19,7 +22,13 @@ const TEST_USERS = [
 
 export default function LoginScreen() {
   const [selectedEmail, setSelectedEmail] = useState<string>(TEST_USERS[0].email);
+  const [showDropdown, setShowDropdown] = useState<boolean>(false);
   const { login, isLoading } = useAuth();
+
+  const handleUserSelect = (user: typeof TEST_USERS[0]) => {
+    setSelectedEmail(user.email);
+    setShowDropdown(false);
+  };
 
   const handleLogin = async () => {
     try {
@@ -38,21 +47,58 @@ export default function LoginScreen() {
 
         <View style={styles.pickerContainer}>
           <Text style={styles.label}>Choose User:</Text>
-          <View style={styles.pickerWrapper}>
-            <Picker
-              selectedValue={selectedEmail}
-              onValueChange={(itemValue: string) => setSelectedEmail(itemValue)}
-              style={styles.picker}
+          
+          {/* Custom Dropdown Button */}
+          <TouchableOpacity
+            style={styles.dropdownButton}
+            onPress={() => setShowDropdown(true)}
+          >
+            <View style={styles.dropdownContent}>
+              <View style={styles.selectedUserInfo}>
+                <View style={[styles.colorDot, { backgroundColor: TEST_USERS.find(user => user.email === selectedEmail)?.color }]} />
+                <Text style={styles.selectedUserText}>
+                  {TEST_USERS.find(user => user.email === selectedEmail)?.name} ({selectedEmail})
+                </Text>
+              </View>
+              <Text style={styles.dropdownArrow}>▼</Text>
+            </View>
+          </TouchableOpacity>
+
+          {/* Dropdown Modal */}
+          <Modal
+            visible={showDropdown}
+            transparent={true}
+            animationType="fade"
+            onRequestClose={() => setShowDropdown(false)}
+          >
+            <TouchableOpacity
+              style={styles.modalOverlay}
+              activeOpacity={1}
+              onPress={() => setShowDropdown(false)}
             >
-              {TEST_USERS.map((user) => (
-                <Picker.Item
-                  key={user.email}
-                  label={`${user.name} (${user.email})`}
-                  value={user.email}
+              <View style={styles.dropdownList}>
+                <Text style={styles.dropdownTitle}>Select User</Text>
+                <FlatList
+                  data={TEST_USERS}
+                  keyExtractor={(item) => item.email}
+                  renderItem={({ item }) => (
+                    <TouchableOpacity
+                      style={[
+                        styles.dropdownItem,
+                        selectedEmail === item.email && styles.dropdownItemSelected
+                      ]}
+                      onPress={() => handleUserSelect(item)}
+                    >
+                      <View style={[styles.colorDot, { backgroundColor: item.color }]} />
+                      <Text style={styles.dropdownItemText}>
+                        {item.name} ({item.email})
+                      </Text>
+                    </TouchableOpacity>
+                  )}
                 />
-              ))}
-            </Picker>
-          </View>
+              </View>
+            </TouchableOpacity>
+          </Modal>
         </View>
 
         <TouchableOpacity
@@ -120,14 +166,92 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     color: '#333',
   },
-  pickerWrapper: {
+  dropdownButton: {
     backgroundColor: '#fff',
     borderRadius: 8,
     borderWidth: 1,
     borderColor: '#ddd',
+    paddingVertical: 15,
+    paddingHorizontal: 15,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.1,
+        shadowRadius: 4,
+      },
+      android: {
+        elevation: 3,
+      },
+    }),
   },
-  picker: {
-    height: 50,
+  dropdownContent: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  selectedUserInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  selectedUserText: {
+    fontSize: 16,
+    color: '#333',
+    marginLeft: 10,
+  },
+  dropdownArrow: {
+    fontSize: 12,
+    color: '#666',
+    marginLeft: 10,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  dropdownList: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    margin: 20,
+    maxHeight: 300,
+    minWidth: 280,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.3,
+        shadowRadius: 8,
+      },
+      android: {
+        elevation: 8,
+      },
+    }),
+  },
+  dropdownTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    marginBottom: 15,
+    textAlign: 'center',
+    color: '#333',
+  },
+  dropdownItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    marginBottom: 5,
+  },
+  dropdownItemSelected: {
+    backgroundColor: '#E3F2FD',
+  },
+  dropdownItemText: {
+    fontSize: 16,
+    color: '#333',
+    marginLeft: 10,
   },
   loginButton: {
     backgroundColor: '#007AFF',
